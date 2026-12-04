@@ -1,64 +1,59 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
-import { auth, signOut } from "@/auth";
+import { auth } from "@/auth";
 import { sql } from "@/lib/db";
-import { toggleMonitor, deleteMonitor } from "@/app/actions/monitors";
-import AddMonitorForm from "./add-monitor-form";
+import { MAX_MONITORS } from "@/lib/constants";
+import MonitorsView, { type MonitorRow } from "./monitors-view";
 
-type Monitor = {
+type Row = {
     id: string;
     name: string;
     url: string;
     interval_seconds: number;
     is_active: boolean;
+    is_down: boolean;
+    up_pct: string | null;
 };
 
-export default async function DashboardPage() {
+export default function DashboardPage() {
+    return (
+        <Suspense fallback={<div className="wrap"><p className="empty">Loading...</p></div>}>
+            <Dashboard />
+        </Suspense>
+    );
+}
+
+async function Dashboard() {
+    await connection();
+
     const session = await auth();
     if (!session) redirect("/login");
 
-    const monitors = await sql<Monitor[]>`
-    SELECT id, name, url, interval_seconds, is_active
-    FROM monitors
-    WHERE user_id = ${session.user.id}
-    ORDER BY created_at DESC
+    const rows = await sql<Row[]>`
+    SELECT m.id, m.name, m.url, m.interval_seconds, m.is_active,
+           EXISTS (
+             SELECT 1 FROM incidents i WHERE i.monitor_id = m.id AND i.resolved_at IS NULL
+           ) AS is_down,
+           u.up_pct
+    FROM monitors m
+    LEFT JOIN LATERAL (
+      SELECT round(100.0 * count(*) FILTER (WHERE c.is_up) / NULLIF(count(*), 0), 2) AS up_pct
+      FROM checks c
+      WHERE c.monitor_id = m.id AND c.checked_at > now() - interval '90 days'
+    ) u ON true
+    WHERE m.user_id = ${session.user.id}
+    ORDER BY m.created_at DESC
   `;
 
-    return (
-        <main className="mx-auto mt-20 max-w-xl">
-            <h1 className="text-xl">Logged in as {session.user.email}</h1>
-            <p>Your status page: {session.user.slug}.oju.app</p>
+    const monitors: MonitorRow[] = rows.map((r) => ({
+        id: r.id,
+        name: r.name,
+        url: r.url,
+        interval_seconds: r.interval_seconds,
+        uptime: r.up_pct,
+        status: !r.is_active ? "paused" : r.is_down ? "down" : r.up_pct === null ? "pending" : "up",
+    }));
 
-            <AddMonitorForm />
-
-            <ul className="mt-8 flex flex-col gap-3">
-                {monitors.map((m) => (
-                    <li key={m.id} className="border p-3">
-                        <p>
-                            {m.name} {m.is_active ? "" : "(paused)"}
-                        </p>
-                        <p className="text-sm">{m.url}</p>
-                        <p className="text-sm">Every {m.interval_seconds / 60} min</p>
-                        <div className="mt-2 flex gap-2">
-                            <form action={toggleMonitor.bind(null, m.id)}>
-                                <button className="border px-2">{m.is_active ? "Pause" : "Resume"}</button>
-                            </form>
-                            <form action={deleteMonitor.bind(null, m.id)}>
-                                <button className="border px-2">Delete</button>
-                            </form>
-                        </div>
-                    </li>
-                ))}
-                {monitors.length === 0 && <p>No monitors yet.</p>}
-            </ul>
-
-            <form
-                action={async () => {
-                    "use server";
-                    await signOut({ redirectTo: "/login" });
-                }}
-            >
-                <button className="mt-8 border p-2">Sign out</button>
-            </form>
-        </main>
-    );
+    return <MonitorsView monitors={monitors} max={MAX_MONITORS} />;
 }

@@ -5,9 +5,9 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/auth";
 import { sql } from "@/lib/db";
 import { assertPublicUrl } from "@/lib/ssrf";
+import { MAX_MONITORS } from "@/lib/constants";
 
-const MAX_MONITORS = 5;
-const INTERVALS = [60, 180, 300];
+const INTERVALS = [60, 120, 180, 300];
 
 async function requireUserId() {
     const session = await auth();

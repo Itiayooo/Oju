@@ -1,3 +1,4 @@
+
 "use server";
 
 import bcrypt from "bcryptjs";
@@ -14,19 +15,21 @@ export async function signup(_prev: string | null, formData: FormData) {
     const email = String(formData.get("email") ?? "").toLowerCase().trim();
     const password = String(formData.get("password") ?? "");
     const slug = String(formData.get("slug") ?? "").toLowerCase().trim();
+    const name = String(formData.get("name") ?? "").trim();
 
     if (!/^\S+@\S+\.\S+$/.test(email)) return "Enter a valid email";
     if (password.length < 8) return "Password must be at least 8 characters";
     if (!/^[a-z0-9-]{3,32}$/.test(slug)) return "Slug: 3-32 chars, lowercase letters, numbers, hyphens";
     if (RESERVED.has(slug)) return "That slug is reserved";
+    if (name.length < 1 || name.length > 60) return "Enter a name or company (max 60 characters)";
 
     const hash = await bcrypt.hash(password, 12);
 
     try {
         await sql`
-      INSERT INTO users (email, password_hash, slug)
-      VALUES (${email}, ${hash}, ${slug})
-    `;
+            INSERT INTO users (email, password_hash, slug, name)
+            VALUES (${email}, ${hash}, ${slug}, ${name})
+        `;
     } catch (e: any) {
         if (e.code === "23505") return "Email or slug already taken";
         throw e;
