@@ -1,9 +1,9 @@
-
 import { NextResponse } from "next/server";
 import { sql } from "@/lib/db";
 import { checkUrl, type CheckResult } from "@/lib/pinger";
 import { processIncidents } from "@/lib/incidents";
 import { sendPendingAlerts } from "@/lib/alerts";
+import { refreshDailyStats } from "@/lib/rollup";
 
 // export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -53,6 +53,8 @@ export async function GET(req: Request) {
 
     const incidents = await processIncidents(rows.map((r) => r.monitor_id));
     const alerts = await sendPendingAlerts();
+
+    await refreshDailyStats();
 
     return NextResponse.json({ checked: rows.length, ...incidents, alerts });
 }
