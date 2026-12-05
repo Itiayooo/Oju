@@ -13,7 +13,7 @@ export default async function Nav() {
             <div className="nr">
                 {session ? (
                     <>
-                        <span className="tl">{session.user.slug}.oju.app</span>
+                        <Link className="tl" href={`/status/${session.user.slug}`}>My status page</Link>
                         <form
                             action={async () => {
                                 "use server";
